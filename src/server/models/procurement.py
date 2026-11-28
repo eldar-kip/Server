@@ -78,6 +78,7 @@ class ProcurementSession(Base):
     raw_offer_items: Mapped[list["RawOfferItem"]] = relationship(
         back_populates="session",
         cascade="all, delete-orphan",
+        order_by="RawOfferItem.id",
     )
     demand_items: Mapped[list["DemandItem"]] = relationship(
         back_populates="session",

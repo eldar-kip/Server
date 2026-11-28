@@ -316,7 +316,11 @@ async def get_session_details(
     stmt = (
         select(ProcurementSession)
         .where(ProcurementSession.id == session_id)
-        .options(selectinload(ProcurementSession.raw_offer_items))
+        .options(
+            selectinload(ProcurementSession.raw_offer_items).selectinload(
+                RawOfferItem.matched_tire
+            )
+        )
     )
     result = await db.execute(stmt)
     session = result.scalars().first()

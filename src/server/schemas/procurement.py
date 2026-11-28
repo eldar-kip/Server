@@ -54,6 +54,7 @@ class RawOfferItemSchema(BaseModel):
     supplier_article: Optional[str] = Field(None, description="Артикул поставщика")
     supplier_id: Optional[int] = Field(None, description="ID поставщика")
     matched_tire_id: Optional[int] = None
+    matched_tire: Optional[TireShortResponse] = None
     confidence_score: Optional[float] = None
     match_status: MatchStatusEnum = MatchStatusEnum.UNMATCHED
     candidates: Optional[list[dict[str, Any]]] = None

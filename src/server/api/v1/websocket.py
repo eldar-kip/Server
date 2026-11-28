@@ -79,13 +79,18 @@ async def websocket_procurement_progress(
                 session.status.value if hasattr(session.status, "value") else str(session.status)
             )
             if status_str in TERMINAL_STATUSES:
+                terminal_message = (
+                    "Ошибка при обработке сессии"
+                    if status_str == TaskStatusEnum.FAILED.value
+                    else f"Обработано {session.total_items} из {session.total_items} позиций"
+                )
                 finished_payload = {
                     "session_id": session.id,
                     "progress_percent": 100,
                     "status": status_str,
                     "matched_items": session.matched_items,
                     "total_items": session.total_items,
-                    "message": f"Обработано {session.total_items} из {session.total_items} позиций",
+                    "message": terminal_message,
                 }
                 await websocket.send_text(json.dumps(finished_payload, ensure_ascii=False))
                 return
