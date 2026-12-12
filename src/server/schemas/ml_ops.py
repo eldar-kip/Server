@@ -15,11 +15,11 @@ class DatasetPairSchema(BaseModel):
 
 class TrainingJobCreate(BaseModel):
     """
-    Входные параметры для запуска обучения в контуре tAIres-Trainer
+    Входные параметры для запуска обучения в контуре TradeSync-Trainer
     (соответствует всем 8 полям блока 'Ввод' архитектурной схемы).
     """
 
-    model_name: str = Field("taires-bi-encoder", min_length=2, max_length=120, description="Название модели")
+    model_name: str = Field("tradesync-bi-encoder", min_length=2, max_length=120, description="Название модели")
     model_version: str = Field("1.0.0", min_length=1, max_length=60, description="Версия модели")
     base_model: str = Field(
         "intfloat/multilingual-e5-large",
@@ -48,7 +48,7 @@ class TrainingJobCreate(BaseModel):
 
 class TrainingJobResponse(BaseModel):
     """
-    Состояние задачи tAIres-Trainer и все выходные артефакты блока 'Вывод':
+    Состояние задачи TradeSync-Trainer и все выходные артефакты блока 'Вывод':
     телеметрия, точность автотеста, ссылка на ИИ-модель в S3 и метадата.
     """
 

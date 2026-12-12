@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.orm import selectinload
 from sqlalchemy.pool import NullPool
 
-from src.ml_worker.trainer import TAiresTrainerService, TrainingConfig
+from src.ml_worker.trainer import TradeSyncTrainerService, TrainingConfig
 from src.ml_worker.vector_search import build_tire_search_text
 from src.server.core.celery_app import REDIS_URL, celery_app
 from src.server.core.database import SQLALCHEMY_DATABASE_URL
@@ -149,7 +149,7 @@ async def _run_training_job_in_db(
                     },
                 )
 
-            result = TAiresTrainerService.train_and_publish(
+            result = TradeSyncTrainerService.train_and_publish(
                 config=cfg,
                 on_epoch_telemetry=_on_epoch,
             )
@@ -181,7 +181,7 @@ async def _run_training_job_in_db(
 
         except Exception as exc:
             await db.rollback()
-            logger.exception("Ошибка в tAIres-Trainer для job_id=%s: %s", job_id, exc)
+            logger.exception("Ошибка в TradeSync-Trainer для job_id=%s: %s", job_id, exc)
             async with session_factory() as err_db:
                 err_job = (
                     await err_db.execute(select(MLTrainingJob).where(MLTrainingJob.id == job_id))
@@ -210,7 +210,7 @@ def run_training_job(
     explicit_pairs: list[list[str]] | None = None,
     use_feedback_log: bool = True,
 ) -> dict[str, Any]:
-    """Фоновая задача Celery контура обучения tAIres-Trainer."""
+    """Фоновая задача Celery контура обучения TradeSync-Trainer."""
     return asyncio.run(
         _run_training_job_in_db(
             job_id=job_id,

@@ -127,10 +127,12 @@ def test_alembic_migration_history_is_linear() -> None:
     cfg = Config("alembic.ini")
     script = ScriptDirectory.from_config(cfg)
     heads = script.get_heads()
-    assert heads == ["d6f4a9b304e5"]
+    assert heads == ["f8b6c1d506a7"]
 
     revisions = [rev.revision for rev in script.walk_revisions()]
     assert revisions == [
+        "f8b6c1d506a7",
+        "e7a5b0c405f6",
         "d6f4a9b304e5",
         "c5d3e8a203d4",
         "b4e2d7f102c3",

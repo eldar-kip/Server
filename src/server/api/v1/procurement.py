@@ -40,13 +40,13 @@ from src.server.schemas.procurement import (
     SupplierResponse,
     UnfulfilledItemSchema,
     UploadProcurementResponse,
-    WebhookExportRequest,
-    WebhookExportResponse,
+    # [1C/ERP DISABLED] WebhookExportRequest,
+    # [1C/ERP DISABLED] WebhookExportResponse,
 )
-from src.server.services.erp_exporter import ERPExporterService
+# [1C/ERP DISABLED] from src.server.services.erp_exporter import ERPExporterService
 from src.server.services.file_parser import FileParserService
 from src.server.services.split_optimizer import OfferCandidate, SplitOptimizerService
-from src.server.tasks.erp_tasks import send_to_erp
+# [1C/ERP DISABLED] from src.server.tasks.erp_tasks import send_to_erp
 from src.server.tasks.matching_tasks import process_procurement_session
 
 router = APIRouter(prefix="/api/v1/procurement", tags=["Закупочные сессии"])
@@ -153,9 +153,9 @@ async def list_sessions(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[ProcurementSession]:
-    """Пагинированный список закупочных сессий (Buyer видит свои, Admin — все)."""
+    """Пагинированный список закупочных сессий (manager видит свои, admin/full_admin — все)."""
     stmt = select(ProcurementSession)
-    if current_user.role != RoleEnum.ADMIN:
+    if current_user.role not in (RoleEnum.FULL_ADMIN, RoleEnum.ADMIN):
         stmt = stmt.where(ProcurementSession.user_id == current_user.id)
     stmt = stmt.offset(skip).limit(limit).order_by(ProcurementSession.created_at.desc())
     result = await db.execute(stmt)
@@ -678,103 +678,102 @@ async def optimize_session_procurement(
 
 
 # ---------------------------------------------------------------------------
-# Экспорт спецификации в 1С / ERP (TAI-107)
+# [1C/ERP DISABLED] Экспорт спецификации в 1С / ERP (TAI-107)
 # ---------------------------------------------------------------------------
-
-
-@router.get("/{session_id}/export/1c")
-async def export_session_1c(
-    session_id: int,
-    format: Literal["xml", "json"] = Query("xml", description="Формат выгрузки: CommerceML XML или JSON"),
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-) -> StreamingResponse:
-    """Скачивание файла закупочной спецификации в формате 1С CommerceML 2.08 (XML / JSON)."""
-    session = await _get_authorized_session(session_id, db, current_user)
-    if session.status != TaskStatusEnum.APPROVED:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Экспорт доступен только для утвержденных (APPROVED) сессий",
-        )
-
-    opt_res = await db.execute(
-        select(OptimizationResult).where(OptimizationResult.session_id == session.id)
-    )
-    opt_model = opt_res.scalar_one_or_none()
-    if opt_model is None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Для сессии еще не выполнен расчет оптимизации (вызовите POST /{session_id}/optimize)",
-        )
-
-    sup_ids = {
-        int(a["supplier_id"])
-        for a in opt_model.allocations
-        if a.get("supplier_id") is not None
-    }
-    suppliers_by_id: dict[int, Supplier] = {}
-    if sup_ids:
-        sup_rows = await db.execute(select(Supplier).where(Supplier.id.in_(sup_ids)))
-        suppliers_by_id = {s.id: s for s in sup_rows.scalars().all()}
-
-    if format == "xml":
-        content_bytes = ERPExporterService.generate_commerceml_xml(
-            session=session,
-            opt_result=opt_model,
-            suppliers_by_id=suppliers_by_id,
-        )
-        media_type = "application/xml"
-        ext = "xml"
-    else:
-        content_bytes = ERPExporterService.generate_json_bytes(
-            session=session,
-            opt_result=opt_model,
-            suppliers_by_id=suppliers_by_id,
-        )
-        media_type = "application/json"
-        ext = "json"
-
-    headers = {
-        "Content-Disposition": f'attachment; filename="session_{session.id}.{ext}"',
-    }
-    return StreamingResponse(io.BytesIO(content_bytes), media_type=media_type, headers=headers)
-
-
-@router.post("/{session_id}/export/webhook", response_model=WebhookExportResponse)
-async def export_session_webhook(
-    session_id: int,
-    payload: WebhookExportRequest = Body(default_factory=WebhookExportRequest),
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-) -> WebhookExportResponse:
-    """Постановка фоновой задачи Celery для отправки заказов поставщикам во внешнюю ERP по Webhook."""
-    session = await _get_authorized_session(session_id, db, current_user)
-    if session.status != TaskStatusEnum.APPROVED:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Отправка в ERP доступна только для утвержденных (APPROVED) сессий",
-        )
-
-    opt_res = await db.execute(
-        select(OptimizationResult).where(OptimizationResult.session_id == session.id)
-    )
-    if opt_res.scalar_one_or_none() is None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Для сессии еще не выполнен расчет оптимизации (вызовите POST /{session_id}/optimize)",
-        )
-
-    target_url = (payload.webhook_url or settings.ERP_WEBHOOK_URL).strip()
-    if not target_url:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Не указан URL вебхука ERP (задайте ERP_WEBHOOK_URL в окружении или передайте webhook_url в теле запроса)",
-        )
-
-    async_result = send_to_erp.delay(session.id, target_url)
-    return WebhookExportResponse(
-        session_id=session.id,
-        task_id=str(async_result.id),
-        target_url=target_url,
-        status="QUEUED",
-    )
+#
+# @router.get("/{session_id}/export/1c")
+# async def export_session_1c(
+#     session_id: int,
+#     format: Literal["xml", "json"] = Query("xml", description="Формат выгрузки: CommerceML XML или JSON"),
+#     db: AsyncSession = Depends(get_db),
+#     current_user: User = Depends(get_current_user),
+# ) -> StreamingResponse:
+#     """Скачивание файла закупочной спецификации в формате 1С CommerceML 2.08 (XML / JSON)."""
+#     session = await _get_authorized_session(session_id, db, current_user)
+#     if session.status != TaskStatusEnum.APPROVED:
+#         raise HTTPException(
+#             status_code=status.HTTP_409_CONFLICT,
+#             detail="Экспорт доступен только для утвержденных (APPROVED) сессий",
+#         )
+#
+#     opt_res = await db.execute(
+#         select(OptimizationResult).where(OptimizationResult.session_id == session.id)
+#     )
+#     opt_model = opt_res.scalar_one_or_none()
+#     if opt_model is None:
+#         raise HTTPException(
+#             status_code=status.HTTP_409_CONFLICT,
+#             detail="Для сессии еще не выполнен расчет оптимизации (вызовите POST /{session_id}/optimize)",
+#         )
+#
+#     sup_ids = {
+#         int(a["supplier_id"])
+#         for a in opt_model.allocations
+#         if a.get("supplier_id") is not None
+#     }
+#     suppliers_by_id: dict[int, Supplier] = {}
+#     if sup_ids:
+#         sup_rows = await db.execute(select(Supplier).where(Supplier.id.in_(sup_ids)))
+#         suppliers_by_id = {s.id: s for s in sup_rows.scalars().all()}
+#
+#     if format == "xml":
+#         content_bytes = ERPExporterService.generate_commerceml_xml(
+#             session=session,
+#             opt_result=opt_model,
+#             suppliers_by_id=suppliers_by_id,
+#         )
+#         media_type = "application/xml"
+#         ext = "xml"
+#     else:
+#         content_bytes = ERPExporterService.generate_json_bytes(
+#             session=session,
+#             opt_result=opt_model,
+#             suppliers_by_id=suppliers_by_id,
+#         )
+#         media_type = "application/json"
+#         ext = "json"
+#
+#     headers = {
+#         "Content-Disposition": f'attachment; filename="session_{session.id}.{ext}"',
+#     }
+#     return StreamingResponse(io.BytesIO(content_bytes), media_type=media_type, headers=headers)
+#
+#
+# @router.post("/{session_id}/export/webhook", response_model=WebhookExportResponse)
+# async def export_session_webhook(
+#     session_id: int,
+#     payload: WebhookExportRequest = Body(default_factory=WebhookExportRequest),
+#     db: AsyncSession = Depends(get_db),
+#     current_user: User = Depends(get_current_user),
+# ) -> WebhookExportResponse:
+#     """Постановка фоновой задачи Celery для отправки заказов поставщикам во внешнюю ERP по Webhook."""
+#     session = await _get_authorized_session(session_id, db, current_user)
+#     if session.status != TaskStatusEnum.APPROVED:
+#         raise HTTPException(
+#             status_code=status.HTTP_409_CONFLICT,
+#             detail="Отправка в ERP доступна только для утвержденных (APPROVED) сессий",
+#         )
+#
+#     opt_res = await db.execute(
+#         select(OptimizationResult).where(OptimizationResult.session_id == session.id)
+#     )
+#     if opt_res.scalar_one_or_none() is None:
+#         raise HTTPException(
+#             status_code=status.HTTP_409_CONFLICT,
+#             detail="Для сессии еще не выполнен расчет оптимизации (вызовите POST /{session_id}/optimize)",
+#         )
+#
+#     target_url = (payload.webhook_url or settings.ERP_WEBHOOK_URL).strip()
+#     if not target_url:
+#         raise HTTPException(
+#             status_code=status.HTTP_400_BAD_REQUEST,
+#             detail="Не указан URL вебхука ERP (задайте ERP_WEBHOOK_URL в окружении или передайте webhook_url в теле запроса)",
+#         )
+#
+#     async_result = send_to_erp.delay(session.id, target_url)
+#     return WebhookExportResponse(
+#         session_id=session.id,
+#         task_id=str(async_result.id),
+#         target_url=target_url,
+#         status="QUEUED",
+#     )

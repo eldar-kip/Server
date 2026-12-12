@@ -196,8 +196,8 @@ class ERPExporterService:
 
         headers = {
             "Content-Type": "application/json; charset=utf-8",
-            "X-Taires-Signature-256": signature,
-            "X-Taires-Session-Id": str(payload.get("session_id", "")),
+            "X-TradeSync-Signature-256": signature,
+            "X-TradeSync-Session-Id": str(payload.get("session_id", "")),
         }
 
         async with httpx.AsyncClient(timeout=req_timeout) as client:

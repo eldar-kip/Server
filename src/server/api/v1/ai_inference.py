@@ -10,6 +10,7 @@ from src.ml_worker.vector_search import get_configured_model_uri, match_two_tabl
 from src.server.api.deps import authenticate_ws_token
 from src.server.core.config import settings
 from src.server.core.database import get_db
+from src.server.models.user import RoleEnum
 from src.server.schemas.ml_ops import (
     MatchedNomenclatureRowSchema,
     TwoTablesMatchRequest,
@@ -45,6 +46,11 @@ async def verify_ai_token_or_user(
             return "service_token"
         user = await authenticate_ws_token(bearer.credentials, db)
         if user is not None:
+            if user.role == RoleEnum.USER:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Учётная запись ожидает подтверждения администратором",
+                )
             return f"user:{user.id}"
 
     raise HTTPException(

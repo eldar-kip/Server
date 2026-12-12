@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 import torch
 import torch.nn as nn
 
-from src.ml_worker.trainer import TAiresTrainerService
+from src.ml_worker.trainer import TradeSyncTrainerService
 from src.server.core.config import settings
 from src.server.models import (
     AuditActionEnum,
@@ -76,7 +76,7 @@ class _InMemoryS3Mock:
 
 
 class _TinyTrainableBiEncoder(nn.Module):
-    """Миниатюрная обучаемая модель PyTorch с интерфейсом SentenceTransformer для быстрого теста tAIres-Trainer."""
+    """Миниатюрная обучаемая модель PyTorch с интерфейсом SentenceTransformer для быстрого теста TradeSync-Trainer."""
 
     def __init__(self, dim: int = 16) -> None:
         super().__init__()
@@ -96,9 +96,9 @@ class _TinyTrainableBiEncoder(nn.Module):
             vec[(ord(ch) + idx) % self._dim] += 1.0
         return vec
 
-    def tokenize(self, texts: list[str]) -> dict[str, torch.Tensor]:
+    def tokenize(self, texts: list[str]) -> dict[str, Any]:
         mat = torch.tensor([self._text_to_vec(t) for t in texts], dtype=torch.float32)
-        return {"features": mat}
+        return {"features": mat, "modality": "text"}
 
     def forward(self, features: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
         out = self.proj(features["features"])
@@ -133,20 +133,20 @@ def test_s3_model_storage_roundtrip(tmp_path: Path) -> None:
     src_dir.mkdir()
     (src_dir / "pytorch_model.bin").write_bytes(b"weights-binary-payload")
     (src_dir / "metadata.json").write_text(
-        json.dumps({"model_name": "taires-e5", "model_version": "2.1.0", "autotest": {"accuracy_at_1": 0.94}}),
+        json.dumps({"model_name": "tradesync-e5", "model_version": "2.1.0", "autotest": {"accuracy_at_1": 0.94}}),
         encoding="utf-8",
     )
 
     s3_uri = S3ModelStorageService.upload_model_directory(
         local_dir=src_dir,
-        model_name="taires-e5",
+        model_name="tradesync-e5",
         model_version="2.1.0",
-        bucket="taires-models",
+        bucket="tradesync-models",
         s3_client=fake_s3,
     )
-    assert s3_uri == "s3://taires-models/models/taires-e5/2.1.0"
+    assert s3_uri == "s3://tradesync-models/models/tradesync-e5/2.1.0"
 
-    listed = S3ModelStorageService.list_models_in_s3(bucket="taires-models", s3_client=fake_s3)
+    listed = S3ModelStorageService.list_models_in_s3(bucket="tradesync-models", s3_client=fake_s3)
     assert len(listed) == 1
     assert listed[0]["model_version"] == "2.1.0"
     assert listed[0]["s3_uri"] == s3_uri
@@ -232,7 +232,7 @@ async def test_two_tables_plus_token_and_files_endpoints(
         assert files_resp.json()["total_rows"] == 2
 
 
-async def test_taires_trainer_full_lifecycle_and_model_activation(
+async def test_tradesync_trainer_full_lifecycle_and_model_activation(
     client: AsyncClient,
     db_session: AsyncSession,
     db_session_factory: async_sessionmaker[AsyncSession],
@@ -241,7 +241,7 @@ async def test_taires_trainer_full_lifecycle_and_model_activation(
     admin_token: str,
 ) -> None:
     """
-    Проверяет полный контур tAIres-Trainer:
+    Проверяет полный контур TradeSync-Trainer:
     сбор датасета из FeedbackAuditLog, запуск обучения со всеми 8 параметрами,
     расчет телеметрии и автотеста, выгрузку в S3 и переключение активной модели.
     """
@@ -294,7 +294,7 @@ async def test_taires_trainer_full_lifecycle_and_model_activation(
 
     # 2. Закупщик (Buyer) не имеет права запускать обучение (403)
     train_payload = {
-        "model_name": "taires-custom-e5",
+        "model_name": "tradesync-custom-e5",
         "model_version": "1.2.0",
         "base_model": "intfloat/multilingual-e5-large",
         "batch_size": 2,
@@ -316,7 +316,7 @@ async def test_taires_trainer_full_lifecycle_and_model_activation(
     )
     assert forbidden.status_code == 403
 
-    # 3. Администратор создает задачу обучения в tAIres-Trainer
+    # 3. Администратор создает задачу обучения в TradeSync-Trainer
     fake_s3 = _InMemoryS3Mock()
     with patch("src.server.api.v1.ml_ops.run_training_job.delay") as mock_delay:
         create_resp = await client.post(
@@ -329,7 +329,7 @@ async def test_taires_trainer_full_lifecycle_and_model_activation(
         job_id = job_data["id"]
         mock_delay.assert_called_once()
 
-    # 4. Выполняем реальный цикл обучения tAIres-Trainer на мини-модели PyTorch + выгрузку в S3
+    # 4. Выполняем реальный цикл обучения TradeSync-Trainer на мини-модели PyTorch + выгрузку в S3
     with (
         patch("sentence_transformers.SentenceTransformer", return_value=_TinyTrainableBiEncoder(dim=16)),
         patch.object(S3ModelStorageService, "is_configured", return_value=True),
@@ -344,7 +344,7 @@ async def test_taires_trainer_full_lifecycle_and_model_activation(
             session_factory=db_session_factory,
         )
         assert res["status"] == "COMPLETED"
-        assert res["s3_uri"] == "s3://taires-models/models/taires-custom-e5/1.2.0"
+        assert res["s3_uri"] == "s3://tradesync-models/models/tradesync-custom-e5/1.2.0"
 
     # 5. Проверяем карточку задачи (телеметрия по 2 эпохам, точность автотеста, метадата)
     job_detail = await client.get(
@@ -365,8 +365,8 @@ async def test_taires_trainer_full_lifecycle_and_model_activation(
             headers={"Authorization": f"Bearer {admin_token}"},
         )
         assert act_resp.status_code == 200
-        assert act_resp.json()["active_model_uri"] == "s3://taires-models/models/taires-custom-e5/1.2.0"
-        mock_set_uri.assert_called_once_with("s3://taires-models/models/taires-custom-e5/1.2.0")
+        assert act_resp.json()["active_model_uri"] == "s3://tradesync-models/models/tradesync-custom-e5/1.2.0"
+        mock_set_uri.assert_called_once_with("s3://tradesync-models/models/tradesync-custom-e5/1.2.0")
 
 
 async def test_crm_matched_nomenclature_table_and_external_ai_mode(
@@ -407,7 +407,7 @@ async def test_crm_matched_nomenclature_table_and_external_ai_mode(
     fake_ai_response = Response(
         200,
         json={
-            "active_model": "s3://taires-models/models/taires-custom-e5/1.2.0",
+            "active_model": "s3://tradesync-models/models/tradesync-custom-e5/1.2.0",
             "total_rows": 2,
             "items": [
                 {
@@ -485,6 +485,6 @@ async def test_crm_matched_nomenclature_table_and_external_ai_mode(
 def test_trainer_split_dataset_bounds() -> None:
     """Проверяет корректное разбиение датасета по проценту валидации val_split."""
     pairs = [(f"q_{i}", f"p_{i}") for i in range(10)]
-    train_p, val_p = TAiresTrainerService.split_dataset(pairs, val_split=0.2)
+    train_p, val_p = TradeSyncTrainerService.split_dataset(pairs, val_split=0.2)
     assert len(val_p) == 2
     assert len(train_p) == 8

@@ -4,12 +4,12 @@ from src.server.core.config import settings
 REDIS_URL: str = settings.REDIS_URL
 
 celery_app = Celery(
-    "taires_worker",
+    "tradesync_worker",
     broker=REDIS_URL,
     backend=REDIS_URL,
     include=[
         "src.server.tasks.matching_tasks",
-        "src.server.tasks.erp_tasks",
+        # [1C/ERP DISABLED] "src.server.tasks.erp_tasks",
         "src.server.tasks.training_tasks",
     ],
 )
@@ -24,7 +24,7 @@ celery_app.conf.update(
     task_routes={
         "process_procurement_session": {"queue": "ml"},
         "run_training_job": {"queue": "ml"},
-        "send_to_erp": {"queue": "celery_tasks"},
+        # [1C/ERP DISABLED] "send_to_erp": {"queue": "celery_tasks"},
     },
     task_track_started=True,
     task_time_limit=3600,

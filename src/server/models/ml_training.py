@@ -9,7 +9,7 @@ from .base import Base
 
 
 class TrainingStatusEnum(str, enum.Enum):
-    """Статусы задачи обучения нейросети в контуре tAIres-Trainer."""
+    """Статусы задачи обучения нейросети в контуре TradeSync-Trainer."""
 
     PENDING = "PENDING"
     TRAINING = "TRAINING"
@@ -19,7 +19,7 @@ class TrainingStatusEnum(str, enum.Enum):
 
 class MLTrainingJob(Base):
     """
-    Задача обучения / дообучения модели в tAIres-Trainer и реестр версий моделей в S3.
+    Задача обучения / дообучения модели в TradeSync-Trainer и реестр версий моделей в S3.
     Хранит все входные гиперпараметры, телеметрию по эпохам, точность автотеста и метадату.
     """
 

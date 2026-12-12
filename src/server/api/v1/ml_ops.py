@@ -36,13 +36,13 @@ from src.server.schemas.ml_ops import (
 from src.server.services.s3_storage import S3ModelStorageService
 from src.server.tasks.training_tasks import collect_training_pairs_from_db, run_training_job
 
-router = APIRouter(prefix="/api/v1/ml", tags=["tAIres-Trainer и хранилище моделей S3"])
+router = APIRouter(prefix="/api/v1/ml", tags=["TradeSync-Trainer и хранилище моделей S3"])
 ws_ml_router = APIRouter(tags=["WebSocket Realtime Notifications"])
 
 
 @router.get("/dataset")
 async def export_training_dataset(
-    format: Literal["json", "csv"] = Query("json", description="Формат выгрузки датасета для tAIres-Trainer"),
+    format: Literal["json", "csv"] = Query("json", description="Формат выгрузки датасета для TradeSync-Trainer"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Any:
@@ -56,7 +56,7 @@ async def export_training_dataset(
     writer.writerow(["query", "positive_passage"])
     for q, p in pairs:
         writer.writerow([q, p])
-    headers = {"Content-Disposition": 'attachment; filename="taires_training_dataset.csv"'}
+    headers = {"Content-Disposition": 'attachment; filename="tradesync_training_dataset.csv"'}
     return StreamingResponse(
         io.BytesIO(buf.getvalue().encode("utf-8-sig")),
         media_type="text/csv; charset=utf-8",
@@ -68,10 +68,10 @@ async def export_training_dataset(
 async def start_training_job(
     payload: TrainingJobCreate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_role("Admin")),
+    current_user: User = Depends(require_role(RoleEnum.FULL_ADMIN, RoleEnum.ADMIN)),
 ) -> MLTrainingJob:
     """
-    Запускает задачу обучения модели в tAIres-Trainer со всеми параметрами со схемы:
+    Запускает задачу обучения модели в TradeSync-Trainer со всеми параметрами со схемы:
     размер батча, кол-во эпох, learning rate, датасет, предобученная модель, процент валидации,
     версия модели и название модели.
     """
@@ -108,7 +108,7 @@ async def start_training_job(
 @router.post("/train/upload", response_model=TrainingJobResponse, status_code=status.HTTP_201_CREATED)
 async def start_training_job_with_file(
     dataset_file: UploadFile = File(..., description="Файл датасета (.csv или .xlsx) с колонками query и positive_passage"),
-    model_name: str = Form("taires-bi-encoder"),
+    model_name: str = Form("tradesync-bi-encoder"),
     model_version: str = Form("1.0.0"),
     base_model: str = Form("intfloat/multilingual-e5-large"),
     batch_size: int = Form(16),
@@ -117,9 +117,9 @@ async def start_training_job_with_file(
     val_split: float = Form(0.2),
     use_feedback_log: bool = Form(True),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_role("Admin")),
+    current_user: User = Depends(require_role(RoleEnum.FULL_ADMIN, RoleEnum.ADMIN)),
 ) -> MLTrainingJob:
-    """Запуск обучения в tAIres-Trainer с загрузкой файла датасета из веб-интерфейса."""
+    """Запуск обучения в TradeSync-Trainer с загрузкой файла датасета из веб-интерфейса."""
     fname = (dataset_file.filename or "").lower()
     raw_bytes = await dataset_file.read()
     if fname.endswith(".csv"):
@@ -173,7 +173,7 @@ async def list_training_jobs(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[MLTrainingJob]:
-    """Список всех запусков обучения tAIres-Trainer с телеметрией и результатами автотеста."""
+    """Список всех запусков обучения TradeSync-Trainer с телеметрией и результатами автотеста."""
     stmt = (
         select(MLTrainingJob)
         .order_by(MLTrainingJob.created_at.desc())
@@ -190,7 +190,7 @@ async def get_training_job(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> MLTrainingJob:
-    """Детальная карточка запуска tAIres-Trainer (телеметрия, точность автотеста, S3 URI, метадата)."""
+    """Детальная карточка запуска TradeSync-Trainer (телеметрия, точность автотеста, S3 URI, метадата)."""
     res = await db.execute(select(MLTrainingJob).where(MLTrainingJob.id == job_id))
     job = res.scalar_one_or_none()
     if job is None:
@@ -226,7 +226,7 @@ async def list_registered_and_s3_models(
 async def activate_trained_model(
     job_id: int,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_role("Admin")),
+    current_user: User = Depends(require_role(RoleEnum.FULL_ADMIN, RoleEnum.ADMIN)),
 ) -> ModelActivateResponse:
     """
     Переключает 'Сервер, запускающий ИИ' на выбранную обученную модель из Хранилища S3.
@@ -263,12 +263,12 @@ async def websocket_training_telemetry(
     job_id: int,
     token: str | None = Query(default=None),
 ) -> None:
-    """WebSocket трансляции живой телеметрии эпох обучения из tAIres-Trainer в веб-интерфейс."""
+    """WebSocket трансляции живой телеметрии эпох обучения из TradeSync-Trainer в веб-интерфейс."""
     await websocket.accept()
 
     async with AsyncSessionLocal() as auth_db:
         user = await authenticate_ws_token(token, auth_db)
-        if user is None or user.role != RoleEnum.ADMIN:
+        if user is None or user.role not in (RoleEnum.FULL_ADMIN, RoleEnum.ADMIN):
             await websocket.send_text(
                 json.dumps({"error": "Требуется JWT-токен администратора в ?token="}, ensure_ascii=False)
             )

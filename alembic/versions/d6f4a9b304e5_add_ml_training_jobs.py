@@ -18,7 +18,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    """Создание таблицы ml_training_jobs для контура tAIres-Trainer и реестра моделей S3."""
+    """Создание таблицы ml_training_jobs для контура TradeSync-Trainer и реестра моделей S3."""
     bind = op.get_bind()
     is_pg = bind.dialect.name == "postgresql"
 

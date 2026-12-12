@@ -5,8 +5,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.database import get_db
 from ..core.security import create_access_token, get_password_hash, verify_password
-from ..models.user import User
+from ..models.user import RoleEnum, User
 from ..schemas.user import Token, UserCreate, UserResponse
+from .deps import get_authenticated_user
 
 router = APIRouter(prefix="/auth", tags=["Авторизация"])
 
@@ -35,7 +36,7 @@ async def register_user(user_data: UserCreate, db: AsyncSession = Depends(get_db
         )
 
     hashed_pwd = get_password_hash(user_data.password)
-    new_user = User(email=user_data.email, hashed_password=hashed_pwd)
+    new_user = User(email=user_data.email, hashed_password=hashed_pwd, role=RoleEnum.USER)
 
     db.add(new_user)
     await db.commit()
@@ -61,3 +62,9 @@ async def login_for_swagger_token(
     user = await _authenticate_user(form_data.username, form_data.password, db)
     access_token = create_access_token(data={"sub": str(user.id), "role": user.role.value})
     return {"access_token": access_token, "token_type": "bearer"}
+
+
+@router.get("/me", response_model=UserResponse)
+async def get_me(current_user: User = Depends(get_authenticated_user)) -> User:
+    """Возвращает профиль и роль текущего авторизованного пользователя."""
+    return current_user

@@ -30,8 +30,8 @@ from .procurement import (
     TireShortResponse,
     UnfulfilledItemSchema,
     UploadProcurementResponse,
-    WebhookExportRequest,
-    WebhookExportResponse,
+    # [1C/ERP DISABLED] WebhookExportRequest,
+    # [1C/ERP DISABLED] WebhookExportResponse,
 )
 
 __all__ = [
@@ -64,6 +64,6 @@ __all__ = [
     "TwoTablesMatchResponse",
     "UnfulfilledItemSchema",
     "UploadProcurementResponse",
-    "WebhookExportRequest",
-    "WebhookExportResponse",
+    # [1C/ERP DISABLED] "WebhookExportRequest",
+    # [1C/ERP DISABLED] "WebhookExportResponse",
 ]

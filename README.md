@@ -1,6 +1,6 @@
-# tAIres Server — Backend автоматизации закупок автомобильных шин
+# TradeSync Server — Backend автоматизации закупок автомобильных шин
 
-Асинхронный сервер управления каталогом шин, автоматического ML-сопоставления прайс-листов поставщиков, оптимизации распределения заказов (**SplitOptimizer**) и выгрузки спецификаций в **1С / ERP**.
+Асинхронный сервер управления каталогом шин, автоматического ML-сопоставления прайс-листов поставщиков, оптимизации распределения заказов (**SplitOptimizer**) и экспорта закупочных спецификаций.
 
 ## Стек технологий
 
@@ -9,7 +9,7 @@
 - **SQLAlchemy 2.0 (async)** + **asyncpg** + **Alembic**
 - **PostgreSQL 15** + расширение **pgvector** (индекс `HNSW` по косинусному расстоянию `<=>`)
 - **Celery** + **Redis** (очереди задач `ml` и `celery_tasks`, брокер и `Pub/Sub` прогресса)
-- **Sentence-Transformers** + **PyTorch** (`intfloat/multilingual-e5-large`, размерность `1024`, контрастивное дообучение в **tAIres-Trainer**)
+- **Sentence-Transformers** + **PyTorch** (`intfloat/multilingual-e5-large`, размерность `1024`, контрастивное дообучение в **TradeSync-Trainer**)
 - **MinIO / S3 (`boto3`)** — объектное хранилище обученных нейросетей, `metadata.json` и `telemetry.json`
 - **SciPy** (`scipy.optimize.milp` для смешанно-целочисленной оптимизации сплита заказов)
 
@@ -17,10 +17,10 @@
 
 ## Двухконтурная архитектура и бизнес-процесс
 
-### Контур 1: Обучение нейросетей (`tAIres-Trainer` -> `Хранилище S3`)
+### Контур 1: Обучение нейросетей (`TradeSync-Trainer` -> `Хранилище S3`)
 1. **Входные параметры обучения (`POST /api/v1/ml/train` и `/train/upload`)**: `batch_size`, `epochs`, `learning_rate`, `dataset` (явный список/файл или автоматический сбор пар из `FeedbackAuditLog` + `Tire`), `base_model` (с HuggingFace, локальная или `s3://...`), `val_split`, `model_version`, `model_name`.
-2. **Обучение и автотест (`TAiresTrainerService`)**: дообучает Bi-Encoder контрастивной функцией потерь InfoNCE (`AdamW`), собирает живую телеметрию по каждой эпохе (`WS /api/v1/ws/ml/jobs/{job_id}`) и вычисляет точность на отложенной выборке (`Accuracy@1`, `Accuracy@5`, `MRR`).
-3. **Публикация в S3 и горячее переключение (`S3ModelStorageService`)**: сохраняет веса ИИ-модели, `metadata.json` и `telemetry.json` в бакет `s3://taires-models/...`. По команде `POST /api/v1/ml/models/{job_id}/activate` сервер инференса переключается на новую модель из S3 без перезапуска контейнеров.
+2. **Обучение и автотест (`TradeSyncTrainerService`)**: дообучает Bi-Encoder контрастивной функцией потерь InfoNCE (`AdamW`), собирает живую телеметрию по каждой эпохе (`WS /api/v1/ws/ml/jobs/{job_id}`) и вычисляет точность на отложенной выборке (`Accuracy@1`, `Accuracy@5`, `MRR`).
+3. **Публикация в S3 и горячее переключение (`S3ModelStorageService`)**: сохраняет веса ИИ-модели, `metadata.json` и `telemetry.json` в бакет `s3://tradesync-models/...`. По команде `POST /api/v1/ml/models/{job_id}/activate` сервер инференса переключается на новую модель из S3 без перезапуска контейнеров.
 
 ### Контур 2: Промышленное сопоставление и закупки (`Сайт / Модуль CRM` ↔ `Сервер` ↔ `Сервер ИИ`)
 1. **Авторизация (`JWT` + роли `Admin` / `Buyer` + межсервисный `X-AI-Service-Token`)** — защита пользовательских и межсервисных эндпоинтов.
@@ -31,8 +31,10 @@
    - Ручная перепривязка `PATCH /items/{item_id}` и финальное утверждение `POST /{session_id}/approve` (`COMPLETED -> APPROVED`) с записью в `FeedbackAuditLog`.
 5. **Оптимизация сплита закупки (`TAI-105`, `SplitOptimizer`)**:
    - Решает задачу MILP (`scipy.optimize.milp`, с резервной жадной эвристикой) с учетом цен, складских остатков, квантов поставки (`lot_size`), минимальных партий (`min_order_qty`) и минимальной суммы заказа на поставщика.
+<!-- [1C/ERP DISABLED]
 6. **Экспорт в 1С / ERP (`TAI-107`)**:
-   - Генерация файлов **CommerceML 2.08** (`XML` / `JSON`) и отправка в ERP заказчика по Webhook (`httpx`) с подписью `HMAC-SHA256` (`X-Taires-Signature-256`).
+   - Генерация файлов **CommerceML 2.08** (`XML` / `JSON`) и отправка в ERP заказчика по Webhook (`httpx`) с подписью `HMAC-SHA256` (`X-TradeSync-Signature-256`).
+-->
 
 ---
 
@@ -46,7 +48,7 @@
    ```bash
    docker compose up --build -d
    ```
-3. Заполните справочники, поставщиков, тестовые шины и пользователей (`admin@taires.com` / `admin123`, `buyer@taires.com` / `buyer123`):
+3. Заполните справочники, поставщиков, тестовые шины и пользователей (`fulladmin@tradesync.com` / `fulladmin123`, `admin@tradesync.com` / `admin123`, `manager@tradesync.com` / `manager123`, `user@tradesync.com` / `user123`):
    ```bash
    docker compose exec server uv run --no-dev python scripts/seed_db.py
    ```
@@ -113,12 +115,14 @@ uv run python scripts/e2e_realtime.py
 | `POST` | `/api/v1/procurement/{session_id}/approve` | Утверждение сопоставлений сессии (`APPROVED`) |
 | `POST` | `/api/v1/procurement/{session_id}/demand` | Загрузка потребности по каталожным шинам |
 | `POST` | `/api/v1/procurement/{session_id}/optimize` | Запуск `SplitOptimizer` (MILP / greedy) |
+<!-- [1C/ERP DISABLED]
 | `GET` | `/api/v1/procurement/{session_id}/export/1c` | Скачивание CommerceML 2.08 (`?format=xml\|json`) |
 | `POST` | `/api/v1/procurement/{session_id}/export/webhook` | Отправка спецификации в ERP по Webhook (HMAC) |
+-->
 | `POST` | `/api/v1/ai/match-tables` | Межсервисное сопоставление «Две таблицы + токен» (`X-AI-Service-Token`) |
 | `POST` | `/api/v1/ai/match-files` | Файловое сопоставление двух таблиц `.xlsx`/`.csv` + токен |
 | `GET` | `/api/v1/ml/dataset` | Выгрузка обучающего датасета (`?format=json\|csv`) |
-| `POST` | `/api/v1/ml/train` | Запуск обучения в `tAIres-Trainer` (`Admin`) |
+| `POST` | `/api/v1/ml/train` | Запуск обучения в `TradeSync-Trainer` (`Admin`) |
 | `POST` | `/api/v1/ml/train/upload` | Запуск обучения с загрузкой файла датасета `.csv`/`.xlsx` |
 | `GET` | `/api/v1/ml/jobs` | Список запусков обучения, телеметрии и автотестов |
 | `GET` | `/api/v1/ml/jobs/{job_id}` | Детали задачи обучения (`telemetry`, `autotest_accuracy`, `s3_uri`, `model_metadata`) |

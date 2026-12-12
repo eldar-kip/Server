@@ -1,4 +1,4 @@
-from .trainer import TAiresTrainerService, TrainingConfig, TrainingResult
+from .trainer import TradeSyncTrainerService, TrainingConfig, TrainingResult
 from .vector_search import (
     build_knn_query,
     build_tire_search_text,
@@ -15,7 +15,7 @@ from .vector_search import (
 )
 
 __all__ = [
-    "TAiresTrainerService",
+    "TradeSyncTrainerService",
     "TrainingConfig",
     "TrainingResult",
     "build_knn_query",

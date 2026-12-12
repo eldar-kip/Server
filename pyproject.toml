@@ -1,7 +1,7 @@
 [project]
 name = "server"
 version = "0.1.0"
-description = "Backend-сервис автоматизации закупок шин tAIres (сопоставление прайс-листов, оптимизация сплита, экспорт в 1С/ERP)"
+description = "Backend-сервис автоматизации закупок шин TradeSync (сопоставление прайс-листов, оптимизация сплита, экспорт спецификаций)"
 readme = "README.md"
 authors = [
     { name = "eldar-kip", email = "odzha.eldar.i.3.24@gmail.com" }

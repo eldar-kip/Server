@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(slots=True)
 class TrainingConfig:
-    """Все входные параметры блока 'Ввод' для tAIres-Trainer."""
+    """Все входные параметры блока 'Ввод' для TradeSync-Trainer."""
 
     model_name: str
     model_version: str
@@ -36,7 +36,7 @@ class TrainingConfig:
 
 @dataclass(slots=True)
 class TrainingResult:
-    """Все выходные артефакты блока 'Вывод' из tAIres-Trainer."""
+    """Все выходные артефакты блока 'Вывод' из TradeSync-Trainer."""
 
     s3_uri: str
     autotest_accuracy: float
@@ -44,9 +44,9 @@ class TrainingResult:
     metadata: dict[str, Any]
 
 
-class TAiresTrainerService:
+class TradeSyncTrainerService:
     """
-    Модуль обучения и валидации нейросетей tAIres-Trainer:
+    Модуль обучения и валидации нейросетей TradeSync-Trainer:
     - делит датасет по val_split на train и holdout-автотест;
     - дообучает Bi-Encoder контрастивным InfoNCE loss (MultipleNegativesRanking);
     - собирает телеметрию по каждой эпохе;
@@ -145,7 +145,7 @@ class TAiresTrainerService:
         config: TrainingConfig,
         on_epoch_telemetry: Callable[[dict[str, Any]], None] | None = None,
     ) -> TrainingResult:
-        """Выполняет полный цикл обучения tAIres-Trainer, автотест и выгрузку модели в S3."""
+        """Выполняет полный цикл обучения TradeSync-Trainer, автотест и выгрузку модели в S3."""
         import torch
         import torch.nn.functional as F
         from sentence_transformers import SentenceTransformer
@@ -168,6 +168,13 @@ class TAiresTrainerService:
 
         telemetry: list[dict[str, Any]] = []
 
+        def _prepare_features(texts: list[str]) -> dict[str, Any]:
+            raw_feat = model.preprocess(texts) if hasattr(model, "preprocess") else model.tokenize(texts)
+            return {
+                k: (v.to(device) if isinstance(v, torch.Tensor) else v)
+                for k, v in raw_feat.items()
+            }
+
         for epoch_idx in range(1, int(config.epochs) + 1):
             t0 = time.perf_counter()
             model.train()
@@ -181,8 +188,8 @@ class TAiresTrainerService:
                 q_texts = [f"{QUERY_PREFIX}{q}" for q, _ in batch]
                 p_texts = [f"{PASSAGE_PREFIX}{p}" for _, p in batch]
 
-                q_feat = {k: v.to(device) for k, v in model.tokenize(q_texts).items()}
-                p_feat = {k: v.to(device) for k, v in model.tokenize(p_texts).items()}
+                q_feat = _prepare_features(q_texts)
+                p_feat = _prepare_features(p_texts)
 
                 optimizer.zero_grad()
                 q_emb = F.normalize(model(q_feat)["sentence_embedding"], p=2, dim=1)
@@ -246,7 +253,7 @@ class TAiresTrainerService:
             "trained_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         }
 
-        with tempfile.TemporaryDirectory(prefix="taires_trainer_") as tmp_str:
+        with tempfile.TemporaryDirectory(prefix="tradesync_trainer_") as tmp_str:
             out_dir = Path(tmp_str) / "artifact"
             out_dir.mkdir(parents=True, exist_ok=True)
             model.save(str(out_dir))

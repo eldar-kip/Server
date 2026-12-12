@@ -43,6 +43,15 @@ async def websocket_procurement_progress(
             )
             await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
             return
+        if user.role == RoleEnum.USER:
+            await websocket.send_text(
+                json.dumps(
+                    {"error": "Учётная запись ожидает подтверждения администратором"},
+                    ensure_ascii=False,
+                )
+            )
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+            return
 
     redis_conn = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
     pubsub = redis_conn.pubsub()
@@ -65,7 +74,7 @@ async def websocket_procurement_progress(
                 await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
                 return
 
-            if user.role != RoleEnum.ADMIN and session.user_id != user.id:
+            if user.role not in (RoleEnum.FULL_ADMIN, RoleEnum.ADMIN) and session.user_id != user.id:
                 await websocket.send_text(
                     json.dumps(
                         {"error": "Доступ к данной закупочной сессии запрещен"},

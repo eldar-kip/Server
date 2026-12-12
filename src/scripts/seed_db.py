@@ -1,5 +1,6 @@
 import asyncio
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.ml_worker.vector_search import build_tire_search_text
 from src.server.core.database import AsyncSessionLocal
@@ -20,12 +21,44 @@ from src.server.models import (
 )
 
 
+SEED_USERS: tuple[tuple[str, str, RoleEnum], ...] = (
+    ("fulladmin@tradesync.com", "fulladmin123", RoleEnum.FULL_ADMIN),
+    ("admin@tradesync.com", "admin123", RoleEnum.ADMIN),
+    ("manager@tradesync.com", "manager123", RoleEnum.MANAGER),
+    ("buyer@tradesync.com", "buyer123", RoleEnum.MANAGER),
+    ("user@tradesync.com", "user123", RoleEnum.USER),
+)
+
+
+async def _seed_default_users(db: AsyncSession) -> bool:
+    """Идемпотентно создает пользователей по умолчанию с проверкой по каждому email."""
+    added = False
+    for email, raw_password, role in SEED_USERS:
+        existing_user = (
+            await db.execute(select(User).where(User.email == email))
+        ).scalars().first()
+        if existing_user is None:
+            db.add(
+                User(
+                    email=email,
+                    hashed_password=get_password_hash(raw_password),
+                    role=role,
+                )
+            )
+            added = True
+    return added
+
+
 async def seed_database() -> None:
     """Асинхронное идемпотентное заполнение БД справочниками, поставщиками, пользователями и шинами."""
     async with AsyncSessionLocal() as db:
         existing = await db.execute(select(Seasonality).limit(1))
         if existing.scalars().first():
-            print("База данных уже содержит справочники. Повторное заполнение пропущено.")
+            if await _seed_default_users(db):
+                await db.commit()
+                print("Справочники уже заполнены; недостающие пользователи по умолчанию добавлены.")
+            else:
+                print("База данных уже содержит справочники и пользователей. Повторное заполнение пропущено.")
             return
 
         print("Начинаем заполнение справочников (схема должна быть создана через alembic upgrade head)...")
@@ -152,22 +185,7 @@ async def seed_database() -> None:
 
         db.add_all([tire_1, tire_2, tire_3])
 
-        user_res = await db.execute(select(User).where(User.email == "admin@taires.com"))
-        if not user_res.scalars().first():
-            db.add_all(
-                [
-                    User(
-                        email="admin@taires.com",
-                        hashed_password=get_password_hash("admin123"),
-                        role=RoleEnum.ADMIN,
-                    ),
-                    User(
-                        email="buyer@taires.com",
-                        hashed_password=get_password_hash("buyer123"),
-                        role=RoleEnum.BUYER,
-                    ),
-                ]
-            )
+        await _seed_default_users(db)
 
         await db.commit()
         print("Сидирование БД успешно завершено (справочники, шины, поставщики, пользователи).")

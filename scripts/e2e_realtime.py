@@ -12,8 +12,8 @@ if hasattr(sys.stdout, "reconfigure"):
 
 BASE_HTTP = os.getenv("API_BASE_URL", "http://127.0.0.1:8000")
 BASE_WS = os.getenv("WS_BASE_URL", "ws://127.0.0.1:8000")
-EMAIL = os.getenv("E2E_EMAIL", "buyer@taires.com")
-PASSWORD = os.getenv("E2E_PASSWORD", "buyer123")
+EMAIL = os.getenv("E2E_EMAIL", "manager@tradesync.com")
+PASSWORD = os.getenv("E2E_PASSWORD", "manager123")
 
 
 async def get_auth_token(client: httpx.AsyncClient) -> str:

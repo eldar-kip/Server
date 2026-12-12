@@ -78,9 +78,9 @@ async def client(
 @pytest.fixture
 async def buyer_user(db_session: AsyncSession) -> User:
     user = User(
-        email="buyer@taires.com",
+        email="buyer@tradesync.com",
         hashed_password=get_password_hash("buyerpass"),
-        role=RoleEnum.BUYER,
+        role=RoleEnum.MANAGER,
     )
     db_session.add(user)
     await db_session.commit()
@@ -91,9 +91,9 @@ async def buyer_user(db_session: AsyncSession) -> User:
 @pytest.fixture
 async def other_buyer_user(db_session: AsyncSession) -> User:
     user = User(
-        email="other@taires.com",
+        email="other@tradesync.com",
         hashed_password=get_password_hash("otherpass"),
-        role=RoleEnum.BUYER,
+        role=RoleEnum.MANAGER,
     )
     db_session.add(user)
     await db_session.commit()
@@ -104,9 +104,35 @@ async def other_buyer_user(db_session: AsyncSession) -> User:
 @pytest.fixture
 async def admin_user(db_session: AsyncSession) -> User:
     user = User(
-        email="admin@taires.com",
+        email="admin@tradesync.com",
         hashed_password=get_password_hash("adminpass"),
         role=RoleEnum.ADMIN,
+    )
+    db_session.add(user)
+    await db_session.commit()
+    await db_session.refresh(user)
+    return user
+
+
+@pytest.fixture
+async def full_admin_user(db_session: AsyncSession) -> User:
+    user = User(
+        email="fulladmin@tradesync.com",
+        hashed_password=get_password_hash("fulladminpass"),
+        role=RoleEnum.FULL_ADMIN,
+    )
+    db_session.add(user)
+    await db_session.commit()
+    await db_session.refresh(user)
+    return user
+
+
+@pytest.fixture
+async def pending_user(db_session: AsyncSession) -> User:
+    user = User(
+        email="pending@tradesync.com",
+        hashed_password=get_password_hash("pendingpass"),
+        role=RoleEnum.USER,
     )
     db_session.add(user)
     await db_session.commit()
@@ -127,3 +153,13 @@ def other_buyer_token(other_buyer_user: User) -> str:
 @pytest.fixture
 def admin_token(admin_user: User) -> str:
     return create_access_token({"sub": str(admin_user.id), "role": admin_user.role.value})
+
+
+@pytest.fixture
+def full_admin_token(full_admin_user: User) -> str:
+    return create_access_token({"sub": str(full_admin_user.id), "role": full_admin_user.role.value})
+
+
+@pytest.fixture
+def pending_token(pending_user: User) -> str:
+    return create_access_token({"sub": str(pending_user.id), "role": pending_user.role.value})

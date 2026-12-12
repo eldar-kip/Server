@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     )
 
     # Подключение к PostgreSQL (asyncpg) и Redis
-    DATABASE_URL: str = "postgresql+asyncpg://admin:password@localhost:5432/taires_db"
+    DATABASE_URL: str = "postgresql+asyncpg://admin:password@localhost:5432/tradesync_db"
     REDIS_URL: str = "redis://localhost:6379/0"
 
     # Безопасность и JWT
@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     S3_ENDPOINT_URL: str = ""
     S3_ACCESS_KEY: str = "minioadmin"
     S3_SECRET_KEY: str = "minioadmin"
-    S3_BUCKET_MODELS: str = "taires-models"
+    S3_BUCKET_MODELS: str = "tradesync-models"
     S3_REGION: str = "us-east-1"
 
     # ML-модель векторизации (Bi-Encoder) и пороги сопоставления
@@ -47,10 +47,10 @@ class Settings(BaseSettings):
     MATCH_REVIEW_THRESHOLD: float = 0.70
     HNSW_EF_SEARCH: int = 40
 
-    # Экспорт и интеграция с внешней ERP / 1С по Webhook
-    ERP_WEBHOOK_URL: str = ""
-    ERP_WEBHOOK_SECRET: str = "dev-erp-webhook-hmac-secret"
-    ERP_WEBHOOK_TIMEOUT_SECONDS: float = 15.0
+    # [1C/ERP DISABLED] Экспорт и интеграция с внешней ERP / 1С по Webhook
+    # ERP_WEBHOOK_URL: str = ""
+    # ERP_WEBHOOK_SECRET: str = "dev-erp-webhook-hmac-secret"
+    # ERP_WEBHOOK_TIMEOUT_SECONDS: float = 15.0
 
 
 @lru_cache

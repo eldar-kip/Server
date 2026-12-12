@@ -11,15 +11,15 @@ from src.server.models import ProcurementSession, TaskStatusEnum, User
 async def test_auth_register_login_and_swagger_token(client: AsyncClient) -> None:
     reg = await client.post(
         "/auth/register",
-        json={"email": "newbuyer@taires.com", "password": "secretpassword"},
+        json={"email": "newbuyer@tradesync.com", "password": "secretpassword"},
     )
     assert reg.status_code == 201
-    assert reg.json()["email"] == "newbuyer@taires.com"
+    assert reg.json()["email"] == "newbuyer@tradesync.com"
 
     # JSON login
     login_resp = await client.post(
         "/auth/login",
-        json={"email": "newbuyer@taires.com", "password": "secretpassword"},
+        json={"email": "newbuyer@tradesync.com", "password": "secretpassword"},
     )
     assert login_resp.status_code == 200
     assert "access_token" in login_resp.json()
@@ -27,7 +27,7 @@ async def test_auth_register_login_and_swagger_token(client: AsyncClient) -> Non
     # Swagger OAuth2 form login (/auth/token)
     form_resp = await client.post(
         "/auth/token",
-        data={"username": "newbuyer@taires.com", "password": "secretpassword"},
+        data={"username": "newbuyer@tradesync.com", "password": "secretpassword"},
     )
     assert form_resp.status_code == 200
     assert "access_token" in form_resp.json()
